@@ -211,11 +211,12 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
         throw new Error('Payment confirmation is required before placing an order.');
       }
       const nowIso = new Date().toISOString();
+      const normalizedEmail = (verifiedOrder?.customerEmail || formData.email.trim()).toLowerCase();
       const orderData = {
         ...verifiedOrder,
         orderId: verifiedOrder?.orderId || generatedId,
         customerName: verifiedOrder?.customerName || formData.fullName.trim(),
-        customerEmail: verifiedOrder?.customerEmail || formData.email.trim(),
+        customerEmail: normalizedEmail,
         customerPhone: verifiedOrder?.customerPhone || formData.phone.trim(),
         shippingAddress: verifiedOrder?.shippingAddress || `${formData.address.trim()}, ${formData.city.trim()} - ${formData.pincode.trim()}`,
         addressDetails: {
@@ -232,7 +233,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
         discountAmount: Number(verifiedOrder?.discountAmount ?? discountAmount),
         shippingCost: Number(verifiedOrder?.shippingCost ?? shippingCost),
         paymentMethod: testOrder ? 'Test Order (No Payment)' : 'Razorpay',
-        paymentStatus: testOrder ? 'Test' : 'Paid',
+        paymentStatus: testOrder ? 'Test' : (serverConfirmed ? 'Paid' : 'Pending'),
         paymentId: paymentId || verifiedOrder?.paymentId || null,
         isTestOrder: testOrder,
         status: verifiedOrder?.status || 'Ordered',
@@ -247,36 +248,36 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
         }))
       };
 
-      // 1. Try cloud sync so orders can be checked across devices in the admin dashboard.
-      let cloudSynced = serverConfirmed;
-      if (db && !serverConfirmed) {
+      // 1. Persist order to Cloud Firestore (serverConfirmed orders are already persisted by the Worker).
+      if (!serverConfirmed) {
+        if (!db) {
+          throw new Error(
+            paymentId
+              ? `Cloud order database is unavailable (Payment ID: ${paymentId}). Please contact support before retrying payment.`
+              : 'Cloud order database is unavailable. Please try again.'
+          );
+        }
         try {
           const firestoreWrite = setDoc(doc(db, 'orders', generatedId), {
             ...orderData,
             createdAt: serverTimestamp()
           });
           await Promise.race([
-            firestoreWrite.then(() => { cloudSynced = true; }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Cloud sync timed out')), 8000))
+            firestoreWrite,
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Cloud order sync timed out. Please check your connection.')), 15000))
           ]);
         } catch (cloudErr) {
-          console.warn('Cloud Firestore sync notice:', cloudErr);
+          console.error('Cloud Firestore order write failed:', cloudErr);
+          const refNote = paymentId ? ` (Payment ID: ${paymentId})` : '';
+          throw new Error(`Could not save your order to Cloud Firestore${refNote}: ${cloudErr.message || 'Permission or network error'}`);
         }
       }
 
-      // 2. Save locally as a fallback for checking the order in this browser.
-      try {
-        const existing = JSON.parse(localStorage.getItem('vagvat_orders') || '[]');
-        localStorage.setItem('vagvat_orders', JSON.stringify([orderData, ...existing]));
-      } catch (localErr) {
-        console.warn('LocalStorage save warning:', localErr);
-      }
-
-      // 3. Mark the test order or verified payment result and transition to confirmation.
+      // 2. Transition to confirmation.
       setOrderId(generatedId);
       setOrderPaymentId(paymentId || verifiedOrder?.paymentId || '');
       setOrderIsTest(testOrder);
-      setOrderSyncStatus(cloudSynced ? 'cloud' : 'local');
+      setOrderSyncStatus('cloud');
       setPlacedDateTime(`${dateStr} at ${timeStr}`);
       if (processingTimeoutRef.current) { clearTimeout(processingTimeoutRef.current); processingTimeoutRef.current = null; }
       setIsProcessing(false);

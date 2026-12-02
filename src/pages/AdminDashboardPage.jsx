@@ -156,40 +156,17 @@ export default function AdminDashboardPage() {
           return timeB - timeA;
         });
 
-        let combinedOrders = liveOrders;
-        try {
-          const localOrders = JSON.parse(localStorage.getItem('vagvat_orders') || '[]');
-          const localOnlyTestOrders = localOrders.filter(order =>
-            order.isTestOrder && !liveOrders.some(liveOrder => liveOrder.orderId === order.orderId)
-          );
-          combinedOrders = [...liveOrders, ...localOnlyTestOrders];
-          combinedOrders.sort((a, b) => {
-            const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-            const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-            return timeB - timeA;
-          });
-        } catch {}
-
-        setOrders(combinedOrders);
+        setOrders(liveOrders);
         setOrdersLoading(false);
         setOrdersError(null);
         setIsLiveSyncing(true);
-
-        // Keep local cache updated for offline resilience
-        try {
-          localStorage.setItem('vagvat_orders', JSON.stringify(combinedOrders));
-        } catch {}
       },
       (error) => {
-        console.warn('Real-time Firestore listener notice:', error);
-        setOrdersError(error.message);
+        console.error('Real-time Firestore listener error:', error);
+        setOrdersError(error?.message || 'Unable to sync orders from Cloud Firestore.');
+        setOrders([]);
         setOrdersLoading(false);
         setIsLiveSyncing(false);
-        // Fallback to local storage if offline
-        try {
-          const cached = localStorage.getItem('vagvat_orders');
-          if (cached) setOrders(JSON.parse(cached));
-        } catch {}
       }
     );
 
@@ -235,7 +212,7 @@ export default function AdminDashboardPage() {
     // 2. Direct persistence to Cloud Firestore
     if (db) {
       try {
-        await updateDoc(doc(db, 'orders', orderId), {
+        await updateDoc(doc(db, 'orders', order?.id || orderId), {
           status: newStatus,
           updatedAt: serverTimestamp()
         });
@@ -248,10 +225,6 @@ export default function AdminDashboardPage() {
     } else {
       setStatusUpdating(prev => ({ ...prev, [orderId]: false }));
     }
-
-    try {
-      localStorage.setItem('vagvat_orders', JSON.stringify(updated));
-    } catch {}
   };
 
   // Toggle In-Stock
@@ -628,6 +601,28 @@ export default function AdminDashboardPage() {
 
         {/* TAB CONTENT CONTAINER */}
         <div className="p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-5 sm:space-y-6">
+
+          {/* Firestore Sync Error Banner */}
+          {ordersError && (
+            <div className="p-4 rounded-2xl bg-red-950/70 border border-red-500/50 text-red-100 flex items-start space-x-3 shadow-lg">
+              <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1">
+                <p className="font-bold text-red-200">Cloud Firestore Sync Error</p>
+                <p className="text-red-100/90">{ordersError}</p>
+                <p className="text-[11px] text-red-200/70">
+                  Orders cannot be loaded from the shared database until Firestore permissions and connectivity are resolved.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Firestore Initial Loading Notice */}
+          {ordersLoading && !ordersError && (
+            <div className="p-3 rounded-xl bg-[#102C20] border border-[#C9A45C]/30 text-[#DFC282] text-xs flex items-center space-x-2">
+              <Clock className="w-4 h-4 animate-spin shrink-0" />
+              <span>Synchronizing live orders from Cloud Firestore...</span>
+            </div>
+          )}
 
           {/* ================= 1. DASHBOARD ================= */}
           {activeTab === 'dashboard' && (

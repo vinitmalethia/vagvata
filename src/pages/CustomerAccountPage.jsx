@@ -35,29 +35,17 @@ export default function CustomerAccountPage() {
   });
   const [addressSaved, setAddressSaved] = useState(false);
 
-  // Load orders with Real-Time Firestore Sync & Offline Cache Fallback
+  // Load orders with Real-Time Firestore Sync (Single Source of Truth)
   useEffect(() => {
-    // 1. Initial cached orders
-    try {
-      const stored = localStorage.getItem('vagvat_orders');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        const userOrders = parsed.filter(o => !o.customerEmail || o.customerEmail === currentUser?.email);
-        setOrders(userOrders);
-      } else {
-        setOrders([]);
-      }
-    } catch (e) {
-      console.warn('Orders load error:', e);
-    }
+    setOrders([]);
 
-    // 2. Real-time Firestore sync for customer orders
+    // Real-time Firestore sync for customer orders
     let unsubscribe = () => {};
     if (db && currentUser?.email) {
       try {
         const q = query(
           collection(db, 'orders'),
-          where('customerEmail', '==', currentUser.email)
+          where('customerEmail', '==', currentUser.email.toLowerCase())
         );
         unsubscribe = onSnapshot(
           q,
@@ -88,9 +76,7 @@ export default function CustomerAccountPage() {
               return timeB - timeA;
             });
 
-            if (customerOrders.length > 0) {
-              setOrders(customerOrders);
-            }
+            setOrders(customerOrders);
           },
           (err) => {
             console.warn('Customer live orders listener notice:', err);

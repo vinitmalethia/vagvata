@@ -2,7 +2,12 @@ import { fromFirestoreDocument, priceOrder, toFirestoreFields, verifyHmacSha256 
 
 const encoder = new TextEncoder();
 const PROJECT_ID = 'vagvat-98c70';
-const ALLOWED_ORIGINS = new Set(['https://vagvatayurveda.com', 'https://www.vagvatayurveda.com']);
+const ALLOWED_ORIGINS = new Set([
+  'https://vagvatayurveda.com',
+  'https://www.vagvatayurveda.com',
+  'https://vagvat-98c70.web.app',
+  'https://vagvat-98c70.firebaseapp.com'
+]);
 let serviceAccountToken = null;
 let serviceAccountTokenExpiry = 0;
 let serviceAccountKeyPromise = null;

@@ -13,7 +13,7 @@
     {
       "binding": "CHECKOUT_DB",
       "database_name": "vagvat-checkout",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "3a2c61cf-d37e-491f-9180-bb1985729251",
       "migrations_dir": "migrations"
     }
   ],
