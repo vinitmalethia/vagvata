@@ -13,5 +13,6 @@ export const CATALOG = Object.freeze({
   'akshire-jigar': { name: 'Akshire Jigar', price: 1799, volume: '60 Capsules • 500 mg' },
   'agnisip-tea': { name: 'Agnisip Herbal Digestive Tea', price: 799, volume: '20 Pyramid Tea Bags • Whole Leaf Infusion' },
   'vitonex-tablets': { name: 'Vitonex Tablets (Multivitamin & Multimineral)', price: 347, volume: '30 Tablets • Complete Daily Spectrum' },
-  'veda-finder-skin-care': { name: 'Veda Finder Skin Care', price: 3499, volume: 'Skin Care' }
+  'veda-finder-skin-care': { name: 'Veda Finder Skin Care', price: 3499, volume: 'Skin Care' },
+  'not-for-sale': { name: 'Not For Sale', price: 1, volume: '1 Unit' }
 });

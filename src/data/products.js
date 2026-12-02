@@ -810,6 +810,36 @@ export const PRODUCTS = [
     keyIngredients: [],
     usage: 'Follow the directions on the product packaging.',
     inStock: true
+  },
+
+  // 15. Not For Sale
+  {
+    id: 'not-for-sale',
+    slug: 'not-for-sale',
+    name: 'Not For Sale',
+    hindiName: '',
+    subtitle: 'Not For Sale',
+    tagline: 'Not For Sale',
+    category: 'Strength & Stamina',
+    packageColor: '#173D2B',
+    packageColorName: 'Forest Green & Gold',
+    colorHex: '#173D2B',
+    image: '/images/logo.jpg',
+    price: 1,
+    originalPrice: 1,
+    rating: 0,
+    reviewCount: 0,
+    badge: 'Not For Sale',
+    capsuleCount: '1 Unit',
+    strength: 'Not For Sale',
+    volume: '1 Unit',
+    dosha: 'Not For Sale',
+    description: 'Not For Sale.',
+    boxFeatures: ['Not For Sale'],
+    highlights: [],
+    keyIngredients: [],
+    usage: 'Not For Sale.',
+    inStock: true
   }
 ];
 

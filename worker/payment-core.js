@@ -20,7 +20,8 @@ export function priceOrder(cart, couponCode = '') {
   const discountPercent = coupon ? COUPONS[coupon] : 0;
   if (coupon && !discountPercent) throw new Error('The promo code is invalid.');
   const discountAmount = Math.round(subtotal * discountPercent / 100);
-  const shippingCost = subtotal >= 499 ? 0 : 70;
+  const isOnlyTestProduct = items.every((item) => item.id === 'not-for-sale');
+  const shippingCost = (isOnlyTestProduct || subtotal >= 499) ? 0 : 70;
   const total = subtotal - discountAmount + shippingCost;
   return { items, subtotal, discountAmount, shippingCost, total, amount: total * 100, currency: 'INR' };
 }

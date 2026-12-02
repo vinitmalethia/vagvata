@@ -71,6 +71,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileContainerRef = useRef(null);
   const turnstileWidgetIdRef = useRef(null);
+  const processingTimeoutRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen || step !== 2 || !paymentGatewayConfigured || !TURNSTILE_SITE_KEY) return undefined;
@@ -110,6 +111,10 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
       setOrderIsTest(false);
       setOrderPaymentId('');
       setOrderSyncStatus('unknown');
+      if (processingTimeoutRef.current) {
+        clearTimeout(processingTimeoutRef.current);
+        processingTimeoutRef.current = null;
+      }
       if (currentUser) {
         setFormData(prev => ({
           ...prev,
@@ -120,9 +125,19 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
     }
   }, [isOpen, currentUser]);
 
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (processingTimeoutRef.current) {
+        clearTimeout(processingTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const subtotal = checkoutData?.subtotal ?? cartItems.reduce((acc, i) => acc + i.product.price * i.quantity, 0);
   const discountAmount = checkoutData?.discountAmount ?? 0;
-  const shippingCost = checkoutData?.shippingCost ?? (subtotal >= 499 ? 0 : 70);
+  const isOnlyTestProduct = cartItems.length > 0 && cartItems.every((item) => item.product.id === 'not-for-sale');
+  const shippingCost = checkoutData?.shippingCost ?? ((isOnlyTestProduct || subtotal >= 499) ? 0 : 70);
   const finalTotal = checkoutData?.finalTotal ?? (subtotal - discountAmount + shippingCost);
 
   // Field validation rules
@@ -263,12 +278,14 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
       setOrderIsTest(testOrder);
       setOrderSyncStatus(cloudSynced ? 'cloud' : 'local');
       setPlacedDateTime(`${dateStr} at ${timeStr}`);
+      if (processingTimeoutRef.current) { clearTimeout(processingTimeoutRef.current); processingTimeoutRef.current = null; }
       setIsProcessing(false);
       setStep(3);
 
       if (onOrderCompleted) onOrderCompleted(orderData.orderId);
     } catch (err) {
       console.error('Failed to finalize order:', err);
+      if (processingTimeoutRef.current) { clearTimeout(processingTimeoutRef.current); processingTimeoutRef.current = null; }
       setIsProcessing(false);
       setCheckoutError(err.message || 'Unable to place order. Please try again.');
     }
@@ -304,6 +321,14 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
 
       setIsProcessing(true);
       setCheckoutError('');
+
+      // Safety timeout: if the checkout hangs for 90 seconds, reset the state
+      if (processingTimeoutRef.current) clearTimeout(processingTimeoutRef.current);
+      processingTimeoutRef.current = setTimeout(() => {
+        setIsProcessing(false);
+        setCheckoutError('The checkout process took too long. Please try again.');
+        processingTimeoutRef.current = null;
+      }, 90000);
 
       const generatedId = `VAGVAT-${Math.floor(100000 + Math.random() * 900000)}`;
       const now = new Date();
@@ -419,12 +444,16 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
               }
             } catch (err) {
               console.error('Payment confirmation error:', err);
+              if (processingTimeoutRef.current) { clearTimeout(processingTimeoutRef.current); processingTimeoutRef.current = null; }
               setIsProcessing(false);
               setCheckoutError(err.message || 'Payment confirmation is pending. Contact support before retrying payment.');
             }
           },
           modal: {
-            ondismiss: () => setIsProcessing(false)
+            ondismiss: () => {
+              if (processingTimeoutRef.current) { clearTimeout(processingTimeoutRef.current); processingTimeoutRef.current = null; }
+              setIsProcessing(false);
+            }
           }
         };
 
@@ -434,12 +463,14 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
 
         const checkout = new window.Razorpay(razorpayOptions);
         checkout.on('payment.failed', (response) => {
+          if (processingTimeoutRef.current) { clearTimeout(processingTimeoutRef.current); processingTimeoutRef.current = null; }
           setIsProcessing(false);
           setCheckoutError(response?.error?.description || 'Payment was not completed. Please try again.');
         });
         checkout.open();
       } catch (err) {
         console.error('Order finalization error:', err);
+        if (processingTimeoutRef.current) { clearTimeout(processingTimeoutRef.current); processingTimeoutRef.current = null; }
         setIsProcessing(false);
         setCheckoutError(err.message || 'Unable to place order. Please try again.');
       }
@@ -756,21 +787,32 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
                         </div>
                         <div>
                           <span className="font-serif font-bold text-sm text-[#173D2B] block">
-                            {testOrdersEnabled ? 'Test Order (No Payment)' : paymentGatewayConfigured ? 'Razorpay Secure Checkout' : 'Online Payment'}
+                            {testOrdersEnabled ? 'Test Order (No Payment)' : paymentGatewayConfigured ? 'Online Payment (Razorpay)' : 'Online Payment'}
                           </span>
                           <span className="text-xs text-[#4A5B4D]">
-                            {testOrdersEnabled ? 'For local testing only. No payment will be taken.' : paymentGatewayConfigured ? 'Payment is verified securely before your order is confirmed.' : 'Checkout will open when secure online payments are configured.'}
+                            {testOrdersEnabled ? 'For local testing only. No payment will be taken.' : paymentGatewayConfigured ? 'Pay securely with UPI, Cards, NetBanking or Wallets' : 'Checkout will open when secure online payments are configured.'}
                           </span>
                         </div>
                       </div>
                       <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/90 border border-emerald-300 px-2.5 py-1 rounded-full uppercase shrink-0">
-                        {testOrdersEnabled ? 'TEST MODE' : paymentGatewayConfigured ? 'READY' : 'Setup Required'}
+                        {testOrdersEnabled ? 'TEST MODE' : paymentGatewayConfigured ? '100% ENCRYPTED' : 'Setup Required'}
                       </span>
                     </div>
 
+                    {/* Payment method pills */}
+                    {paymentGatewayConfigured && !testOrdersEnabled && (
+                      <div className="flex flex-wrap gap-2">
+                        {['Instant UPI', 'Google Pay', 'PhonePe', 'Paytm', 'Debit / Credit Card', 'NetBanking'].map(method => (
+                          <span key={method} className="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-xs text-[#173D2B] font-medium">
+                            {method}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
                     <div className="p-2.5 rounded-lg bg-emerald-50/80 border border-emerald-200/80 text-[11px] text-emerald-900 flex items-center space-x-2">
                       <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                      <span>{testOrdersEnabled ? 'Test orders are not paid or dispatched and are excluded from revenue reports.' : 'Online only. No order is accepted until payment processing is available.'}</span>
+                      <span>{testOrdersEnabled ? 'Test orders are not paid or dispatched and are excluded from revenue reports.' : 'Only secure online payments are accepted. Cash on delivery is unavailable to guarantee direct, authenticated dispensary dispatch.'}</span>
                     </div>
                   </div>
                   {paymentGatewayConfigured && TURNSTILE_SITE_KEY && (
@@ -792,7 +834,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#4A5B4D]">Payment Gateway</span>
-                      <span className="text-[#173D2B] font-bold text-amber-800">{testOrdersEnabled ? 'Test — no payment' : paymentGatewayConfigured ? 'Razorpay' : 'Not available yet'}</span>
+                      <span className="text-[#173D2B] font-bold text-amber-800">{testOrdersEnabled ? 'Test — no payment' : paymentGatewayConfigured ? 'Online Payment' : 'Not available yet'}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#4A5B4D]">Shipping To</span>
@@ -812,7 +854,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
                 >
                   <Lock className="w-4 h-4" />
                   <span>
-                    {isProcessing ? 'Processing Payment...' : testOrdersEnabled ? `PLACE TEST ORDER • ₹${finalTotal}` : paymentGatewayConfigured ? `PAY VIA RAZORPAY • ₹${finalTotal}` : 'ONLINE PAYMENT UNAVAILABLE'}
+                    {isProcessing ? 'Opening Payment Gateway...' : testOrdersEnabled ? `PLACE TEST ORDER • ₹${finalTotal}` : paymentGatewayConfigured ? `PAY VIA RAZORPAY • ₹${finalTotal}` : 'ONLINE PAYMENT UNAVAILABLE'}
                   </span>
                 </button>
               </form>

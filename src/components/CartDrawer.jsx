@@ -6,7 +6,7 @@ import ProductVisual from './ProductVisual';
 export default function CartDrawer({ isOpen, onClose, cartItems, checkoutAvailable, testOrdersEnabled, onUpdateQuantity, onRemoveItem, onProceedToCheckout }) {
   const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const shippingThreshold = 499;
-  const isFreeShipping = subtotal >= shippingThreshold || subtotal === 0;
+  const isFreeShipping = subtotal >= shippingThreshold || subtotal === 0 || cartItems.every((item) => item.product.id === 'not-for-sale');
   const shippingCost = isFreeShipping ? 0 : 70;
   const finalTotal = subtotal + shippingCost;
 

@@ -142,7 +142,7 @@ function AppContent() {
     setCheckoutItems([{ product, quantity: qty }]);
     setIsBuyNowCheckout(true);
     const subtotal = product.price * qty;
-    const shippingCost = subtotal >= 499 ? 0 : 70;
+    const shippingCost = (product.id === 'not-for-sale' || subtotal >= 499) ? 0 : 70;
     const finalTotal = subtotal + shippingCost;
     setCheckoutData({ subtotal, discountAmount: 0, shippingCost, finalTotal });
     setSelectedProduct(null);
