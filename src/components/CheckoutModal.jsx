@@ -136,8 +136,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, checkoutData
 
   const subtotal = checkoutData?.subtotal ?? cartItems.reduce((acc, i) => acc + i.product.price * i.quantity, 0);
   const discountAmount = checkoutData?.discountAmount ?? 0;
-  const isOnlyTestProduct = cartItems.length > 0 && cartItems.every((item) => item.product.id === 'not-for-sale');
-  const shippingCost = checkoutData?.shippingCost ?? ((isOnlyTestProduct || subtotal >= 499) ? 0 : 70);
+  const shippingCost = checkoutData?.shippingCost ?? (subtotal >= 499 ? 0 : 70);
   const finalTotal = checkoutData?.finalTotal ?? (subtotal - discountAmount + shippingCost);
 
   // Field validation rules
